@@ -343,31 +343,38 @@ def load_network_model(model: DiffusionT2WModel, ckpt_path: str):
 def load_network_model_and_cast(model: DiffusionT2WModel, ckpt_path: str):
     with skip_init_linear():
         model.set_up_model()
-        
-    # cast
-    model.model = model.model.to(torch.bfloat16)
-    
+
+    # Move model to GPU first (bfloat16) so checkpoint tensors can be loaded
+    # directly onto GPU, avoiding the double-copy peak that occurs when both
+    # the CPU checkpoint dict and the bfloat16-converted dict coexist in RAM.
+    model.model = model.model.to(device="cuda", dtype=torch.bfloat16)
+
     try:
-        net_state_dict = torch.load(ckpt_path, map_location="cpu", weights_only=True)
+        # Load directly to GPU to avoid holding a full CPU copy simultaneously
+        net_state_dict = torch.load(ckpt_path, map_location="cuda", weights_only=True)
     except Exception:
-        # Posttrained models can be loaded with weights_only=False
-        net_state_dict = torch.load(ckpt_path, map_location="cpu", weights_only=False)
+        net_state_dict = torch.load(ckpt_path, map_location="cuda", weights_only=False)
+
     if "model" in net_state_dict:
         model_state_dict = net_state_dict["model"]
-        if "ema" in net_state_dict and model.config.peft_control and model.config.peft_control.enabled:
-            ema_state_dict = net_state_dict["ema"]
-            # Convert ema state_dict to model state_dict by replacing "-" with "."
-            ema_state_dict = {k.replace("-", "."): v for k, v in ema_state_dict.items()}
-            model_state_dict.update(ema_state_dict)
-            net_state_dict = model_state_dict
-        else:
-            net_state_dict = model_state_dict
-        
-    # cast dtype
-    net_state_dict = {k: v.to(torch.bfloat16) for k, v in net_state_dict.items()}
+        del net_state_dict  # free the outer dict immediately
+        if hasattr(model.config, "peft_control") and model.config.peft_control and model.config.peft_control.enabled:
+            # ema keys use "-" as separator; convert in-place to save memory
+            if "ema" in model_state_dict:
+                ema_state_dict = {k.replace("-", "."): v for k, v in model_state_dict.pop("ema").items()}
+                model_state_dict.update(ema_state_dict)
+        net_state_dict = model_state_dict
+    else:
+        pass  # net_state_dict is already the flat state dict
+
+    # Cast in-place on GPU (no extra CPU copy)
+    for k in list(net_state_dict.keys()):
+        if net_state_dict[k].is_floating_point():
+            net_state_dict[k] = net_state_dict[k].to(torch.bfloat16)
 
     log.info(non_strict_load_model(model.model, net_state_dict))
-    model.cuda()
+    del net_state_dict
+    torch.cuda.empty_cache()
     
 
 def load_tokenizer_model(model: DiffusionT2WModel, tokenizer_dir: str):

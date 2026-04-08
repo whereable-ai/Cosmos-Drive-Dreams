@@ -17,7 +17,12 @@ import io
 import numpy as np
 import plotly.graph_objects as go
 from PIL import Image
-import open3d as o3d
+try:
+    import open3d as o3d
+    HAS_OPEN3D = True
+except ImportError:
+    HAS_OPEN3D = False
+    o3d = None
 import os
 from cosmos_predict1.utils.lidar_rangemap import range_map_to_ray_directions, load_pandar128_elevations, range_map_to_point_cloud
 
@@ -158,6 +163,9 @@ def vis_point_cloud(point_cloud, colors, save_path):
     img.save(save_path)
 
 def o3d_statistical_filter(pts, nb_neighbors=20, std_ratio=1.0):
+    if not HAS_OPEN3D:
+        print("Warning: open3d not available, skipping statistical filtering")
+        return pts
     pcd = o3d.geometry.PointCloud()
     pcd.points = o3d.utility.Vector3dVector(pts)
 
@@ -179,6 +187,9 @@ def save_range_map_to_ply(
     Input:
         range_map_input: numpy array of shape (H, W), unnormalized range values
     """
+    if not HAS_OPEN3D:
+        print(f"Warning: open3d not available, skipping PLY save to {save_path}")
+        return
 
     # get the ray directions and ray directions
     input_points = range_map_to_point_cloud(range_map_input)
@@ -190,7 +201,7 @@ def save_range_map_to_ply(
     pcd_ref = o3d.geometry.PointCloud()
     pcd_ref.points = o3d.utility.Vector3dVector(input_points)
     pcd_ref.colors = o3d.utility.Vector3dVector(input_colors)
-    
+
     o3d.io.write_point_cloud(save_path, pcd_ref)
     
     

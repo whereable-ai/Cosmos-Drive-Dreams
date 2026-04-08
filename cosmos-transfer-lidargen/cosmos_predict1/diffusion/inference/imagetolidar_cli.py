@@ -41,6 +41,9 @@ def parse_args():
     parser.add_argument(
         "--filter_outlier", action="store_true", help="Filter outlier point cloud using statistical filter"
     )
+    # timing integration (optional — ignored if timing_dir not provided)
+    parser.add_argument("--timing_dir", type=str, default=None, help="Directory to write per-iteration timing JSON")
+    parser.add_argument("--timing_stage", type=str, default="stage4_lidar", help="Stage ID used in timing JSON filename")
     parser.add_argument(
         "opts",
         help="""
@@ -74,6 +77,20 @@ def main():
         with torch.no_grad():
             inferencer = RGB2LidarInference(args, config)
             inferencer.run_inference()
+
+        # ── write timing JSON if requested ────────────────────────────────
+        if args.timing_dir:
+            import json, pathlib, time as _time
+            p = pathlib.Path(args.timing_dir) / f"{args.timing_stage}.json"
+            if p.exists():
+                try:
+                    data = json.loads(p.read_text())
+                    # patch end_ts if not already set by stage_timer.sh
+                    if data.get("end_ts", -1) < 0:
+                        data["end_ts"] = _time.time()
+                    p.write_text(json.dumps(data, indent=2))
+                except Exception:
+                    pass
 
 
 if __name__ == "__main__":

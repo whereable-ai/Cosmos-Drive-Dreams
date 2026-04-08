@@ -1,3 +1,11 @@
 outputs/*
 cosmos-transfer1/checkpoints/*
 __pycache__
+# Local backups created by apply_profile_assets.py / install/restore flows
+*.orig_backup
+**/*.orig_backup
+
+# Symlink to checkpoint directory at the repo root
+checkpoints/
+checkpoints
+cosmos-transfer-lidargen/checkpoints

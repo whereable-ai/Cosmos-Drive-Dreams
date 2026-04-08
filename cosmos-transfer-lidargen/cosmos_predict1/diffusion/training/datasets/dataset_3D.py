@@ -32,7 +32,13 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import imageio
 import numpy as np
 import torch
-from decord import VideoReader, cpu
+try:
+    from decord import VideoReader, cpu
+    HAS_DECORD = True
+except ImportError:
+    HAS_DECORD = False
+    VideoReader = None
+    cpu = None
 from einops import rearrange
 from torch.utils.data import Dataset
 from torchvision import transforms as T

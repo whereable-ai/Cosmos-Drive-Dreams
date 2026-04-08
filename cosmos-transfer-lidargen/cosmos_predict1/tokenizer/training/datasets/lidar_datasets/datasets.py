@@ -19,7 +19,12 @@ from pathlib import Path
 from typing import Any, List, Optional
 import numpy as np
 import torch.utils.data
-from decord import VideoReader
+try:
+    from decord import VideoReader
+    HAS_DECORD = True
+except ImportError:
+    HAS_DECORD = False
+    VideoReader = None
 from lru import LRU
 from abc import ABC
 from webdataset import WebDataset, non_empty
